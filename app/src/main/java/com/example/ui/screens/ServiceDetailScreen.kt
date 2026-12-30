@@ -42,14 +42,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -66,6 +73,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -77,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -84,20 +94,31 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.core.PersianTtsHelper
 import com.example.core.PersianUtils
+import com.example.core.PromoCodes
+import com.example.core.PromoEvaluation
+import com.example.core.RecordedVoiceClip
+import com.example.data.local.DocumentVaultEntity
+import com.example.data.local.FamilyMemberEntity
 import com.example.data.model.DynamicCategory
 import com.example.data.model.DynamicService
 import com.example.data.model.ServiceFormField
 import com.example.ui.components.ArsamTopBar
 import com.example.ui.components.GlassCard
+import com.example.ui.components.ImageEnhanceSheet
 import com.example.ui.components.IndependentBureauChip
 import com.example.ui.components.RemoteBadge
+import com.example.ui.components.VaultPickerSheet
+import com.example.ui.components.VoiceRecorderBar
 import com.example.ui.components.iconForKey
 import com.example.ui.theme.ArsamAmber
 import com.example.ui.theme.ArsamBlue
 import com.example.ui.theme.ArsamMint
+import com.example.ui.theme.ArsamPurple
 import com.example.ui.theme.ArsamRose
 import com.example.ui.theme.ArsamTheme
+import org.json.JSONObject
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,15 +126,112 @@ fun ServiceDetailScreen(
     service: DynamicService,
     category: DynamicCategory?,
     isLoggedIn: Boolean,
+    vaultDocuments: List<DocumentVaultEntity> = emptyList(),
+    familyMembers: List<FamilyMemberEntity> = emptyList(),
+    easyModeEnabled: Boolean = false,
+    initialPromoCode: String? = null,
+    walletBalanceToman: Long = 0L,
+    prefillFieldsJson: String? = null,
     onBack: () -> Unit,
-    onSubmitOrder: (fieldValues: Map<String, String>, notes: String, attachmentUri: String?) -> Unit,
+    onSubmitOrder: (
+        fieldValues: Map<String, String>,
+        notes: String,
+        attachmentUri: String?,
+        promoCode: String?,
+        discountToman: Long,
+        paymentMode: String,
+        voiceNotePath: String?,
+        voiceDurationSec: Int,
+        isExpress: Boolean,
+        expressFeeToman: Long,
+        deliverySlotFa: String,
+        forFamilyMemberName: String,
+    ) -> Unit,
 ) {
     val extra = ArsamTheme.colors
+    val context = LocalContext.current
     var currentStep by remember { mutableIntStateOf(0) } // 0: Intro, 1: Fields & Docs, 2: Review
     val fieldValues = remember(service.id) { mutableStateMapOf<String, String>() }
     var extraNotes by remember(service.id) { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
     var activeImageFieldKey by remember { mutableStateOf<String?>(null) }
+    var vaultPickerFieldKey by remember { mutableStateOf<String?>(null) }
+    var enhanceTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var recordedVoice by remember(service.id) { mutableStateOf<RecordedVoiceClip?>(null) }
+    var promoInput by remember(service.id) { mutableStateOf("") }
+    var appliedPromo by remember(service.id) { mutableStateOf<PromoEvaluation?>(null) }
+    var paymentMode by remember(service.id) { mutableStateOf("pay_later") }
+    var isExpress by remember(service.id) { mutableStateOf(false) }
+    var deliverySlotFa by remember(service.id) { mutableStateOf("اولین فرصت") }
+    var selectedFamilyMemberName by remember(service.id) { mutableStateOf("") }
+
+    var ttsReady by remember { mutableStateOf(false) }
+    var isSpeaking by remember { mutableStateOf(false) }
+    val ttsHelper = remember(context) {
+        PersianTtsHelper(context) { ready -> ttsReady = ready }
+    }
+    DisposableEffect(ttsHelper) {
+        onDispose { ttsHelper.release() }
+    }
+
+    // Apply reorder prefill values once when arriving from "سفارش دوباره"
+    LaunchedEffect(prefillFieldsJson) {
+        if (!prefillFieldsJson.isNullOrBlank()) {
+            runCatching {
+                val obj = JSONObject(prefillFieldsJson)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optString(k, "")
+                    if (v.isNotBlank()) fieldValues[k] = v
+                }
+                currentStep = 1
+            }
+        }
+    }
+
+    // Apply bundle promo code if user arrived from PackagesScreen
+    LaunchedEffect(initialPromoCode, service.id) {
+        val code = initialPromoCode?.trim()?.uppercase()
+        if (!code.isNullOrBlank()) {
+            promoInput = code
+            appliedPromo = PromoCodes.evaluate(code, service.feeToman)
+        }
+    }
+
+    val expressFeeToman = if (isExpress) 35_000L else 0L
+    val subtotalToman = service.feeToman + expressFeeToman
+    val discountToman = if (appliedPromo?.isValid == true) appliedPromo!!.discountToman.coerceAtMost(subtotalToman) else 0L
+    val finalPayableToman = (subtotalToman - discountToman).coerceAtLeast(0L)
+    val neededNowToman = when (paymentMode) {
+        "wallet_full" -> finalPayableToman
+        "split_50" -> finalPayableToman / 2L
+        else -> 0L
+    }
+
+    vaultPickerFieldKey?.let { key ->
+        VaultPickerSheet(
+            documents = vaultDocuments,
+            onDismiss = { vaultPickerFieldKey = null },
+            onSelectDocument = { doc ->
+                fieldValues[key] = doc.imageUri
+                validationError = null
+                vaultPickerFieldKey = null
+            },
+        )
+    }
+
+    enhanceTarget?.let { (key, uriStr) ->
+        ImageEnhanceSheet(
+            imageUri = uriStr,
+            defaultWatermarkPurpose = service.shortTitleFa,
+            onDismiss = { enhanceTarget = null },
+            onSaved = { enhancedUri ->
+                fieldValues[key] = enhancedUri
+                enhanceTarget = null
+            },
+        )
+    }
 
     // Intercept back press to walk back through the 3-step wizard smoothly
     BackHandler(enabled = currentStep > 0) {
@@ -278,6 +396,79 @@ fun ServiceDetailScreen(
                                     color = extra.textSecondary,
                                 )
 
+                                Spacer(modifier = Modifier.height(12.dp))
+                                if (easyModeEnabled) {
+                                    Button(
+                                        onClick = {
+                                            if (isSpeaking) {
+                                                ttsHelper.stop()
+                                                isSpeaking = false
+                                            } else {
+                                                val docsText = if (service.requiredDocs.isNotEmpty()) {
+                                                    "مدارک لازم: " + service.requiredDocs.joinToString("، ")
+                                                } else ""
+                                                val readout = "${service.titleFa}. ${service.simpleTipFa}. ${service.descriptionFa}. هزینه: ${PersianUtils.formatToman(service.feeToman)}. زمان انجام: ${service.turnaroundFa}. $docsText"
+                                                isSpeaking = ttsHelper.speak(readout)
+                                            }
+                                        },
+                                        enabled = ttsReady,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("service_tts_button"),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isSpeaking) ArsamRose else ArsamPurple,
+                                        ),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                            contentDescription = "خواندن صوتی توضیحات",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (isSpeaking) "توقف خواندن صوتی" else "خواندن صوتی توضیحات و مدارک",
+                                            color = Color.White,
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (isSpeaking) {
+                                                ttsHelper.stop()
+                                                isSpeaking = false
+                                            } else {
+                                                val docsText = if (service.requiredDocs.isNotEmpty()) {
+                                                    "مدارک لازم: " + service.requiredDocs.joinToString("، ")
+                                                } else ""
+                                                val readout = "${service.titleFa}. ${service.simpleTipFa}. ${service.descriptionFa}. هزینه: ${PersianUtils.formatToman(service.feeToman)}. زمان انجام: ${service.turnaroundFa}. $docsText"
+                                                isSpeaking = ttsHelper.speak(readout)
+                                            }
+                                        },
+                                        enabled = ttsReady,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("service_tts_button"),
+                                        shape = RoundedCornerShape(14.dp),
+                                        border = BorderStroke(1.dp, ArsamPurple.copy(alpha = 0.4f)),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                            contentDescription = "خواندن صوتی توضیحات",
+                                            tint = if (isSpeaking) ArsamRose else ArsamPurple,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (isSpeaking) "توقف خواندن صوتی" else "خواندن صوتی توضیحات",
+                                            color = if (isSpeaking) ArsamRose else ArsamPurple,
+                                        )
+                                    }
+                                }
+
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -424,6 +615,83 @@ fun ServiceDetailScreen(
                                     color = extra.textPrimary,
                                 )
 
+                                if (familyMembers.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = ArsamPurple.copy(alpha = if (extra.isDark) 0.14f else 0.08f),
+                                        border = BorderStroke(1.dp, ArsamPurple.copy(alpha = 0.3f)),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    Icons.Rounded.FamilyRestroom,
+                                                    contentDescription = null,
+                                                    tint = ArsamPurple,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "این سفارش برای کیست؟ (تکمیل خودکار)",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = extra.textPrimary,
+                                                )
+                                            }
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                FilterChip(
+                                                    selected = selectedFamilyMemberName.isBlank(),
+                                                    onClick = { selectedFamilyMemberName = "" },
+                                                    label = { Text("خودم") },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = ArsamPurple,
+                                                        selectedLabelColor = Color.White,
+                                                    ),
+                                                )
+                                                familyMembers.forEach { member ->
+                                                    val label = "${member.fullName} (${member.relationFa})"
+                                                    FilterChip(
+                                                        selected = selectedFamilyMemberName == member.fullName,
+                                                        onClick = {
+                                                            selectedFamilyMemberName = member.fullName
+                                                            service.formFields.forEach { f ->
+                                                                val kLower = f.key.lowercase()
+                                                                val lLower = f.labelFa.lowercase()
+                                                                when {
+                                                                    f.type == "NATIONAL_CODE" || kLower.contains("national") || lLower.contains("کد ملی") -> {
+                                                                        if (member.nationalCode.isNotBlank()) fieldValues[f.key] = member.nationalCode
+                                                                    }
+                                                                    f.type == "PHONE" || kLower.contains("phone") || kLower.contains("mobile") || lLower.contains("موبایل") || lLower.contains("شماره تماس") -> {
+                                                                        if (member.phone.isNotBlank()) fieldValues[f.key] = member.phone
+                                                                    }
+                                                                    kLower.contains("name") || lLower.contains("نام") -> {
+                                                                        fieldValues[f.key] = member.fullName
+                                                                    }
+                                                                    kLower.contains("birth") || lLower.contains("تولد") -> {
+                                                                        if (member.birthDateFa.isNotBlank()) fieldValues[f.key] = member.birthDateFa
+                                                                    }
+                                                                }
+                                                            }
+                                                            validationError = null
+                                                        },
+                                                        label = { Text(label) },
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = ArsamPurple,
+                                                            selectedLabelColor = Color.White,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 service.formFields.forEach { field ->
                                     DynamicFormFieldInput(
                                         field = field,
@@ -438,6 +706,12 @@ fun ServiceDetailScreen(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
                                         },
+                                        onPickFromVault = { vaultPickerFieldKey = field.key },
+                                        onEnhanceImage = {
+                                            val cur = fieldValues[field.key]
+                                            if (!cur.isNullOrBlank()) enhanceTarget = field.key to cur
+                                        },
+                                        vaultHasItems = vaultDocuments.isNotEmpty(),
                                         onClearImage = { fieldValues.remove(field.key) },
                                     )
                                 }
@@ -457,6 +731,12 @@ fun ServiceDetailScreen(
                                         focusedBorderColor = ArsamBlue,
                                         unfocusedBorderColor = extra.cardBorder,
                                     ),
+                                )
+
+                                VoiceRecorderBar(
+                                    recordedClip = recordedVoice,
+                                    onClipRecorded = { recordedVoice = it },
+                                    onClearClip = { recordedVoice = null },
                                 )
 
                                 if (!validationError.isNullOrBlank()) {
@@ -599,6 +879,236 @@ fun ServiceDetailScreen(
                                         color = extra.textSecondary,
                                     )
                                 }
+
+                                if (recordedVoice != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    VoiceRecorderBar(
+                                        recordedClip = recordedVoice,
+                                        onClipRecorded = { recordedVoice = it },
+                                        onClearClip = { recordedVoice = null },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Express / Urgent Priority & Delivery Slot Card
+                    item {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = ArsamAmber)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "سرعت انجام و زمان تحویل",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = extra.textPrimary,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    FilterChip(
+                                        selected = !isExpress,
+                                        onClick = {
+                                            isExpress = false
+                                            deliverySlotFa = "اولین فرصت"
+                                        },
+                                        label = { Text("عادی (رایگان)") },
+                                        modifier = Modifier.weight(1f).testTag("checkout_speed_normal"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ArsamBlue,
+                                            selectedLabelColor = Color.White,
+                                        ),
+                                    )
+                                    FilterChip(
+                                        selected = isExpress,
+                                        onClick = {
+                                            isExpress = true
+                                            if (deliverySlotFa == "اولین فرصت") deliverySlotFa = "تا ۲ ساعت آینده"
+                                        },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                        label = { Text("فوری (+۳۵,۰۰۰ ت)") },
+                                        modifier = Modifier.weight(1f).testTag("checkout_speed_express"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ArsamAmber,
+                                            selectedLabelColor = Color.White,
+                                        ),
+                                    )
+                                }
+                                Text(
+                                    text = "بازه زمانی پیشنهادی برای تحویل:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = extra.textSecondary,
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("اولین فرصت", "تا ۲ ساعت آینده", "عصر امروز", "فردا صبح").forEach { slot ->
+                                        FilterChip(
+                                            selected = deliverySlotFa == slot,
+                                            onClick = { deliverySlotFa = slot },
+                                            label = { Text(slot) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ArsamMint,
+                                                selectedLabelColor = Color.White,
+                                            ),
+                                        )
+                                    }
+                                }
+                                if (selectedFamilyMemberName.isNotBlank()) {
+                                    Text(
+                                        text = "این سفارش برای: $selectedFamilyMemberName",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = ArsamPurple,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Promo Code & Flexible Payment Mode Card
+                    item {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.ConfirmationNumber, contentDescription = null, tint = ArsamPurple)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "کد تخفیف و روش پرداخت",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = extra.textPrimary,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = promoInput,
+                                        onValueChange = { promoInput = it.uppercase().take(16) },
+                                        label = { Text("کد تخفیف (مثلاً ARSAM10)") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("checkout_promo_input"),
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    Button(
+                                        onClick = { appliedPromo = PromoCodes.evaluate(promoInput, subtotalToman) },
+                                        modifier = Modifier
+                                            .height(54.dp)
+                                            .testTag("checkout_promo_apply"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ArsamPurple),
+                                    ) {
+                                        Text("اعمال", color = Color.White)
+                                    }
+                                }
+
+                                appliedPromo?.let { ev ->
+                                    Text(
+                                        text = ev.messageFa,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (ev.isValid) ArsamMint else ArsamRose,
+                                    )
+                                }
+
+                                Text(
+                                    text = "روش پرداخت (موجودی کیف پول: ${PersianUtils.formatToman(walletBalanceToman)})",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = extra.textPrimary,
+                                )
+
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    listOf(
+                                        "pay_later" to "پرداخت پس از بررسی",
+                                        "split_50" to "مرحله‌ای (۵۰٪ الان / ۵۰٪ تحویل)",
+                                        "wallet_full" to "کسر کامل از کیف پول",
+                                    ).forEach { (modeKey, modeLabel) ->
+                                        FilterChip(
+                                            selected = paymentMode == modeKey,
+                                            onClick = { paymentMode = modeKey },
+                                            label = { Text(modeLabel) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = ArsamBlue,
+                                                selectedLabelColor = Color.White,
+                                            ),
+                                        )
+                                    }
+                                }
+
+                                if (paymentMode != "pay_later" && walletBalanceToman < neededNowToman) {
+                                    Text(
+                                        text = "موجودی کیف پول برای این گزینه کافی نیست؛ می‌توانید سفارش را به صورت «پرداخت پس از بررسی» ثبت کنید یا کیف پول را از بخش حساب من شارژ نمایید.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ArsamAmber,
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = ArsamMint.copy(alpha = if (extra.isDark) 0.14f else 0.1f),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text("مبلغ پایه", style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                                            Text(PersianUtils.formatToman(service.feeToman), style = MaterialTheme.typography.bodySmall, color = extra.textPrimary)
+                                        }
+                                        if (expressFeeToman > 0L) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text("اولویت فوری / خارج از نوبت", style = MaterialTheme.typography.bodySmall, color = ArsamAmber)
+                                                Text("+ ${PersianUtils.formatToman(expressFeeToman)}", style = MaterialTheme.typography.bodySmall, color = ArsamAmber)
+                                            }
+                                        }
+                                        if (discountToman > 0L) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text("تخفیف (${appliedPromo?.code})", style = MaterialTheme.typography.bodySmall, color = ArsamMint)
+                                                Text("- ${PersianUtils.formatToman(discountToman)}", style = MaterialTheme.typography.bodySmall, color = ArsamMint)
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text("مبلغ نهایی", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = extra.textPrimary)
+                                            Text(PersianUtils.formatToman(finalPayableToman), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = ArsamBlue)
+                                        }
+                                        if (paymentMode == "split_50") {
+                                            Text(
+                                                text = "الان: ${PersianUtils.formatToman(finalPayableToman / 2L)} • موقع تحویل: ${PersianUtils.formatToman(finalPayableToman - finalPayableToman / 2L)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = extra.textSecondary,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -659,7 +1169,27 @@ fun ServiceDetailScreen(
                         when (currentStep) {
                             0 -> currentStep = 1
                             1 -> if (validateStepTwo()) currentStep = 2
-                            else -> onSubmitOrder(fieldValues.toMap(), extraNotes, firstAttachedImage)
+                            else -> {
+                                val effectiveMode = if (paymentMode != "pay_later" && walletBalanceToman < neededNowToman) {
+                                    "pay_later"
+                                } else {
+                                    paymentMode
+                                }
+                                onSubmitOrder(
+                                    fieldValues.toMap(),
+                                    extraNotes,
+                                    firstAttachedImage,
+                                    appliedPromo?.takeIf { it.isValid }?.code,
+                                    discountToman,
+                                    effectiveMode,
+                                    recordedVoice?.path,
+                                    recordedVoice?.durationSec ?: 0,
+                                    isExpress,
+                                    expressFeeToman,
+                                    deliverySlotFa,
+                                    selectedFamilyMemberName,
+                                )
+                            }
                         }
                     },
                     modifier = Modifier
@@ -777,6 +1307,9 @@ private fun DynamicFormFieldInput(
     value: String,
     onValueChange: (String) -> Unit,
     onPickImage: () -> Unit,
+    onPickFromVault: () -> Unit,
+    onEnhanceImage: () -> Unit,
+    vaultHasItems: Boolean,
     onClearImage: () -> Unit,
 ) {
     val extra = ArsamTheme.colors
@@ -828,22 +1361,75 @@ private fun DynamicFormFieldInput(
                             }
                         }
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = onPickImage,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("field_image_${field.key}"),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.5.dp, ArsamBlue.copy(alpha = 0.45f)),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(22.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (field.required) "انتخاب تصویر (الزامی)" else "انتخاب تصویر (اختیاری)",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        OutlinedButton(
+                            onClick = onEnhanceImage,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("field_enhance_${field.key}"),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, ArsamBlue.copy(alpha = 0.45f)),
+                        ) {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("اصلاح نور و چرخش")
+                        }
+                        if (vaultHasItems) {
+                            OutlinedButton(
+                                onClick = onPickFromVault,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.FolderShared, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("از کیف مدارک")
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onPickImage,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .testTag("field_image_${field.key}"),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.5.dp, ArsamBlue.copy(alpha = 0.45f)),
+                        ) {
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (field.required) "از گالری *" else "از گالری",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onPickFromVault,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .testTag("field_vault_${field.key}"),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.5.dp, ArsamMint.copy(alpha = 0.5f)),
+                        ) {
+                            Icon(Icons.Rounded.FolderShared, contentDescription = null, tint = ArsamMint, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "کیف مدارک",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ArsamMint,
+                            )
+                        }
                     }
                 }
             }

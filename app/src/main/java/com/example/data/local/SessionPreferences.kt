@@ -22,6 +22,8 @@ data class SessionState(
     val guestGender: String = "male",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val notificationsEnabled: Boolean = true,
+    val vaultLockEnabled: Boolean = false,
+    val easyModeEnabled: Boolean = false,
     val adminServerUrl: String = "http://10.0.2.2:3001",
     val lastCatalogSyncMs: Long = 0L,
 ) {
@@ -36,6 +38,8 @@ class SessionPreferences(private val context: Context) {
         val GUEST_GENDER = stringPreferencesKey("guest_gender")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val VAULT_LOCK_ENABLED = booleanPreferencesKey("vault_lock_enabled")
+        val EASY_MODE_ENABLED = booleanPreferencesKey("easy_mode_enabled")
         val ADMIN_SERVER_URL = stringPreferencesKey("admin_server_url")
         val LAST_CATALOG_SYNC = longPreferencesKey("last_catalog_sync")
     }
@@ -47,6 +51,8 @@ class SessionPreferences(private val context: Context) {
             guestGender = prefs[Keys.GUEST_GENDER] ?: "male",
             themeMode = ThemeMode.fromKey(prefs[Keys.THEME_MODE]),
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            vaultLockEnabled = prefs[Keys.VAULT_LOCK_ENABLED] ?: false,
+            easyModeEnabled = prefs[Keys.EASY_MODE_ENABLED] ?: false,
             adminServerUrl = prefs[Keys.ADMIN_SERVER_URL] ?: "http://10.0.2.2:3001",
             lastCatalogSyncMs = prefs[Keys.LAST_CATALOG_SYNC] ?: 0L,
         )
@@ -88,6 +94,18 @@ class SessionPreferences(private val context: Context) {
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.arsamDataStore.edit { prefs ->
             prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setVaultLockEnabled(enabled: Boolean) {
+        context.arsamDataStore.edit { prefs ->
+            prefs[Keys.VAULT_LOCK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setEasyModeEnabled(enabled: Boolean) {
+        context.arsamDataStore.edit { prefs ->
+            prefs[Keys.EASY_MODE_ENABLED] = enabled
         }
     }
 

@@ -22,6 +22,14 @@ object AppRoutes {
     const val SMART_GUIDE = "smart_guide"
     const val NOTIFICATIONS = "notifications"
     const val ACCOUNT = "account"
+    const val DOCUMENT_VAULT = "document_vault"
+    const val WALLET = "wallet"
+    const val REMINDERS = "reminders"
+    const val FAMILY_PROFILES = "family_profiles"
+    const val PACKAGES = "packages"
+    const val SAVED_RECORDS = "saved_records"
+    const val PDF_BUILDER = "pdf_builder"
+    const val RECEIPTS_STATS = "receipts_stats"
 
     fun services(categoryId: String? = null, remoteOnly: Boolean = false): String {
         val cat = if (categoryId.isNullOrBlank()) "all" else categoryId

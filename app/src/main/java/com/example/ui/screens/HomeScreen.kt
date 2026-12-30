@@ -52,15 +52,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.EventAvailable
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.HomeWork
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
@@ -137,6 +145,14 @@ fun HomeScreen(
     onSmartGuideClick: () -> Unit,
     onNotificationsClick: () -> Unit,
     onAccountClick: () -> Unit,
+    onVaultClick: () -> Unit = {},
+    onWalletClick: () -> Unit = {},
+    onRemindersClick: () -> Unit = {},
+    onPackagesClick: () -> Unit = {},
+    onPdfBuilderClick: () -> Unit = {},
+    onFamilyClick: () -> Unit = {},
+    onSavedRecordsClick: () -> Unit = {},
+    onStatsClick: () -> Unit = {},
 ) {
     val extra = ArsamTheme.colors
     val isFemale = user?.isFemale ?: (guestGender == "female")
@@ -389,6 +405,52 @@ fun HomeScreen(
                         onOrdersClick = onOrdersClick,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val quickTools = listOf(
+                        Triple("کیف مدارک", Icons.Rounded.FolderShared, ArsamMint to onVaultClick),
+                        Triple("کیف پول", Icons.Rounded.AccountBalanceWallet, ArsamBlue to onWalletClick),
+                        Triple("پکیج‌ها", Icons.Rounded.Inventory2, Color(0xFF0EA5E9) to onPackagesClick),
+                        Triple("ساخت PDF", Icons.Rounded.PictureAsPdf, Color(0xFFE11D48) to onPdfBuilderClick),
+                        Triple("خانواده", Icons.Rounded.FamilyRestroom, ArsamPurple to onFamilyClick),
+                        Triple("یادآورها", Icons.Rounded.EventAvailable, ArsamOrange to onRemindersClick),
+                        Triple("کدها و شبا", Icons.Rounded.Bookmark, Color(0xFF14B8A6) to onSavedRecordsClick),
+                        Triple("گزارش مالی", Icons.Rounded.BarChart, Color(0xFF6366F1) to onStatsClick),
+                    )
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(quickTools.size) { idx ->
+                            val (label, icon, pair) = quickTools[idx]
+                            val (tint, click) = pair
+                            Surface(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("home_quick_tool_$idx"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = extra.glassCard,
+                                border = BorderStroke(1.dp, tint.copy(alpha = 0.3f)),
+                                shadowElevation = if (extra.isDark) 0.dp else 2.dp,
+                                onClick = click,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = extra.textPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

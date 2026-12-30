@@ -28,10 +28,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -77,6 +81,7 @@ fun OrdersScreen(
     orders: List<OrderEntity>,
     catalog: CatalogPayload,
     onOrderClick: (Long) -> Unit,
+    onReorderClick: (OrderEntity) -> Unit = {},
     onExploreServices: () -> Unit,
     onLoginClick: () -> Unit,
 ) {
@@ -231,6 +236,7 @@ fun OrdersScreen(
                             order = order,
                             catalog = catalog,
                             onClick = { onOrderClick(order.id) },
+                            onReorderClick = { onReorderClick(order) },
                         )
                     }
                 }
@@ -244,6 +250,7 @@ private fun OrderCard(
     order: OrderEntity,
     catalog: CatalogPayload,
     onClick: () -> Unit,
+    onReorderClick: () -> Unit,
 ) {
     val extra = ArsamTheme.colors
     val status = OrderStatus.fromCode(order.statusCode)
@@ -287,6 +294,26 @@ private fun OrderCard(
                             maxLines = 1,
                             modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (order.isExpress) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = ArsamAmber.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, ArsamAmber.copy(alpha = 0.55f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = if (extra.isDark) ArsamAmber else Color(0xFFB36B00), modifier = Modifier.size(12.dp))
+                                    Text(
+                                        text = "فوری",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = if (extra.isDark) ArsamAmber else Color(0xFFB36B00),
+                                    )
+                                }
+                            }
+                        }
                         if (order.isDemo) {
                             Surface(
                                 shape = RoundedCornerShape(50),
@@ -303,7 +330,12 @@ private fun OrderCard(
                         }
                     }
                     Text(
-                        text = "کد پیگیری: ${order.trackingCode}",
+                        text = buildString {
+                            append("کد پیگیری: ${order.trackingCode}")
+                            if (order.forFamilyMemberName.isNotBlank()) {
+                                append(" • برای: ${order.forFamilyMemberName}")
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = extra.textSecondary,
                     )
@@ -330,20 +362,57 @@ private fun OrderCard(
                 compact = true,
             )
 
+            if (!order.missingDocRequest.isNullOrBlank() || order.remainingAmountToman > 0L) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!order.missingDocRequest.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = com.example.ui.theme.ArsamRose.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, com.example.ui.theme.ArsamRose.copy(alpha = 0.4f)),
+                        ) {
+                            Text(
+                                text = "نیاز به تکمیل مدرک",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = com.example.ui.theme.ArsamRose,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    if (order.remainingAmountToman > 0L && status != OrderStatus.CANCELLED) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = ArsamAmber.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, ArsamAmber.copy(alpha = 0.4f)),
+                        ) {
+                            Text(
+                                text = "مانده: ${PersianUtils.formatToman(order.remainingAmountToman)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (extra.isDark) ArsamAmber else Color(0xFF9A5B00),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = PersianUtils.formatTimestamp(order.createdAtMs),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extra.textSecondary,
-                )
+                TextButton(
+                    onClick = onReorderClick,
+                    modifier = Modifier.testTag("order_reorder_${order.id}"),
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = ArsamBlue)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("سفارش دوباره", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = ArsamBlue)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = PersianUtils.formatToman(order.feeToman),
+                        text = PersianUtils.formatToman((order.feeToman - order.discountToman).coerceAtLeast(0L)),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = ArsamBlue,
                     )

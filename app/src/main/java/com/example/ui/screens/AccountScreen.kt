@@ -29,16 +29,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Face3
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.FolderShared
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SettingsBrightness
@@ -94,13 +104,29 @@ fun AccountScreen(
     guestGender: String,
     themeMode: ThemeMode,
     notificationsEnabled: Boolean,
+    vaultLockEnabled: Boolean = false,
+    easyModeEnabled: Boolean = false,
     ordersCount: Int,
+    vaultCount: Int = 0,
+    activeRemindersCount: Int = 0,
+    familyCount: Int = 0,
+    savedRecordsCount: Int = 0,
     onThemeModeChange: (ThemeMode) -> Unit,
     onNotificationsEnabledChange: (Boolean) -> Unit,
+    onVaultLockChange: (Boolean) -> Unit = {},
+    onEasyModeChange: (Boolean) -> Unit = {},
     onGuestGenderChange: (String) -> Unit,
     onUpdateProfile: (String, String, String, String, String, String, String, (Boolean, String) -> Unit) -> Unit,
     onOpenOrders: () -> Unit,
     onOpenSmartGuide: () -> Unit,
+    onOpenVault: () -> Unit = {},
+    onOpenWallet: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
+    onOpenFamily: () -> Unit = {},
+    onOpenPackages: () -> Unit = {},
+    onOpenSavedRecords: () -> Unit = {},
+    onOpenPdfBuilder: () -> Unit = {},
+    onOpenReceiptsStats: () -> Unit = {},
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,
 ) {
@@ -134,7 +160,7 @@ fun AccountScreen(
             title = { Text("امنیت و حریم خصوصی") },
             text = {
                 Text(
-                    "• اطلاعات کاربری و سفارش‌های شما با بالاترین سطح حفاظت نگهداری می‌شود.\n• اپلیکیشن هیچ دسترسی به پیامک‌ها، تماس‌ها یا حافظه کامل گوشی شما ندارد.\n• ارسال مدارک فقط با انتخاب مستقیم شما از طریق انتخابگر امن سیستم‌عامل انجام می‌شود.\n• لطفاً هرگز رمز دوم بانکی یا اطلاعات محرمانه کارت را برای کسی ارسال نکنید.",
+                    "• تصاویر مدارک شناسایی داخل کیف مدارک فقط روی حافظه خصوصی و آفلاین همین گوشی نگهداری می‌شوند، از بکاپ خودکار خارج‌اند و هرگز روی سرور آپلود نمی‌شوند.\n• می‌توانید با فعال‌سازی قفل اثر انگشت / رمز گوشی، ورود به کیف مدارک و کیف پول را قفل کنید.\n• اپلیکیشن هیچ دسترسی به پیامک‌ها، تماس‌ها یا حافظه کامل گوشی شما ندارد.\n• لطفاً هرگز رمز دوم بانکی یا اطلاعات محرمانه کارت را برای کسی ارسال نکنید.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -507,6 +533,80 @@ fun AccountScreen(
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column {
                         AccountMenuRow(
+                            icon = Icons.Rounded.FolderShared,
+                            iconColor = ArsamMint,
+                            title = "کیف مدارک شخصی",
+                            subtitle = if (user != null) {
+                                "${PersianUtils.toPersianDigits(vaultCount.toString())} مدرک آماده استفاده سریع"
+                            } else "ذخیره یک‌بار مدارک پرتکرار",
+                            onClick = onOpenVault,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.AccountBalanceWallet,
+                            iconColor = ArsamBlue,
+                            title = "کیف پول و کد معرفی",
+                            subtitle = if (user != null) {
+                                "موجودی: ${PersianUtils.formatToman(user.walletBalanceToman)}"
+                            } else "پرداخت مرحله‌ای و هدیه معرفی دوستان",
+                            onClick = onOpenWallet,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.EventAvailable,
+                            iconColor = ArsamPurple,
+                            title = "تقویم یادآور هوشمند",
+                            subtitle = if (user != null) {
+                                "${PersianUtils.toPersianDigits(activeRemindersCount.toString())} یادآور فعال (بیمه، اقساط، معاینه فنی)"
+                            } else "یادآوری موعد تمدید مدارک",
+                            onClick = onOpenReminders,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.FamilyRestroom,
+                            iconColor = ArsamPurple,
+                            title = "پروفایل‌های خانوادگی",
+                            subtitle = if (user != null) {
+                                "${PersianUtils.toPersianDigits(familyCount.toString())} عضو ثبت‌شده برای تکمیل خودکار"
+                            } else "ثبت سفارش سریع برای پدر، مادر و فرزندان",
+                            onClick = onOpenFamily,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.Inventory2,
+                            iconColor = Color(0xFF0EA5E9),
+                            title = "بسته‌های خدماتی اقتصادی",
+                            subtitle = "تخفیف ویژه برای پکیج‌های خودرو، کنکور و استخدام",
+                            onClick = onOpenPackages,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.Bookmark,
+                            iconColor = Color(0xFF14B8A6),
+                            title = "آرشیو کدها و شبا (اعتبارسنجی زنده)",
+                            subtitle = if (user != null) {
+                                "${PersianUtils.toPersianDigits(savedRecordsCount.toString())} مورد ذخیره‌شده (شبا، کد پستی، پلاک...)"
+                            } else "بررسی صحت شماره شبا و ذخیره کدهای پرتکرار",
+                            onClick = onOpenSavedRecords,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.PictureAsPdf,
+                            iconColor = ArsamRose,
+                            title = "تبدیل عکس به PDF چندصفحه‌ای",
+                            subtitle = "ساخت فایل کم‌حجم با فیلتر سیاه‌وسفید و واترمارک",
+                            onClick = onOpenPdfBuilder,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
+                            icon = Icons.Rounded.BarChart,
+                            iconColor = Color(0xFF6366F1),
+                            title = "گالری فیش و گزارش مالی",
+                            subtitle = "مبلغ کل، تخفیف‌ها و زمان صرفه‌جویی‌شده",
+                            onClick = onOpenReceiptsStats,
+                        )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        AccountMenuRow(
                             icon = Icons.Rounded.ReceiptLong,
                             iconColor = ArsamMint,
                             title = "سفارش‌ها و پیگیری",
@@ -521,6 +621,60 @@ fun AccountScreen(
                             subtitle = "پرسش‌وپاسخ و انتخاب بهترین خدمت",
                             onClick = onOpenSmartGuide,
                         )
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ArsamMint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = ArsamMint, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("قفل اثر انگشت / رمز گوشی", style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                                Text("قفل کردن ورود به کیف مدارک و کیف پول", style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                            }
+                            Switch(
+                                checked = vaultLockEnabled,
+                                onCheckedChange = onVaultLockChange,
+                                modifier = Modifier.testTag("account_vault_lock_switch"),
+                            )
+                        }
+                        HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ArsamPurple.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.AccessibilityNew, contentDescription = null, tint = ArsamPurple, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("حالت آسان (سالمندان و کم‌تجربه‌ها)", style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                                Text("نوشته‌های درشت‌تر و برجسته‌سازی راهنمای صوتی", style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                            }
+                            Switch(
+                                checked = easyModeEnabled,
+                                onCheckedChange = onEasyModeChange,
+                                modifier = Modifier.testTag("account_easy_mode_switch"),
+                            )
+                        }
                         HorizontalDivider(color = extra.cardBorder.copy(alpha = 0.6f))
                         Row(
                             modifier = Modifier
@@ -578,7 +732,7 @@ fun AccountScreen(
                             icon = Icons.Rounded.Info,
                             iconColor = Color(0xFF607496),
                             title = "درباره کافی نت آرسام",
-                            subtitle = "نسخه ۲.۰ — دفتر خدمات اینترنتی مستقل",
+                            subtitle = "نسخه ۳.۰ — دفتر خدمات اینترنتی مستقل",
                             onClick = { showAboutDialog = true },
                         )
                     }

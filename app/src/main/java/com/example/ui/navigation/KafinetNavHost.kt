@@ -32,17 +32,26 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.OrderStatus
 import com.example.ui.components.ArsamBottomNavigationBar
+import com.example.ui.components.SecurityLockGate
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.DocumentVaultScreen
+import com.example.ui.screens.FamilyProfilesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.OrderDetailScreen
 import com.example.ui.screens.OrdersScreen
+import com.example.ui.screens.PackagesScreen
+import com.example.ui.screens.PdfBuilderScreen
 import com.example.ui.screens.QuickOrderSheet
+import com.example.ui.screens.ReceiptsStatsScreen
+import com.example.ui.screens.RemindersScreen
+import com.example.ui.screens.SavedRecordsScreen
 import com.example.ui.screens.ServiceDetailScreen
 import com.example.ui.screens.ServicesScreen
 import com.example.ui.screens.SmartGuideScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.WalletScreen
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.SmartGuideViewModel
 
@@ -62,6 +71,11 @@ fun KafinetNavHost(
     val orders by mainViewModel.orders.collectAsStateWithLifecycle()
     val notifications by mainViewModel.notifications.collectAsStateWithLifecycle()
     val unreadCount by mainViewModel.unreadCount.collectAsStateWithLifecycle()
+    val vaultDocuments by mainViewModel.vaultDocuments.collectAsStateWithLifecycle()
+    val walletTransactions by mainViewModel.walletTransactions.collectAsStateWithLifecycle()
+    val reminders by mainViewModel.reminders.collectAsStateWithLifecycle()
+    val familyMembers by mainViewModel.familyMembers.collectAsStateWithLifecycle()
+    val savedRecords by mainViewModel.savedRecords.collectAsStateWithLifecycle()
     val authState by mainViewModel.authState.collectAsStateWithLifecycle()
     val searchQuery by mainViewModel.homeSearchQuery.collectAsStateWithLifecycle()
     val toastMessage by mainViewModel.toastMessage.collectAsStateWithLifecycle()
@@ -80,6 +94,7 @@ fun KafinetNavHost(
     }
 
     var showQuickSheet by remember { mutableStateOf(false) }
+    var pendingPackagePromo by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(toastMessage) {
         val msg = toastMessage
@@ -114,6 +129,15 @@ fun KafinetNavHost(
             navController.navigate(AppRoutes.AUTH)
         } else {
             navController.navigate(AppRoutes.serviceDetail(serviceId))
+        }
+    }
+
+    fun openRouteGuarded(route: String) {
+        if (!session.isLoggedIn) {
+            mainViewModel.showToast("برای استفاده از این بخش ابتدا وارد حساب کاربری خود شوید.")
+            navController.navigate(AppRoutes.AUTH)
+        } else {
+            navController.navigate(route)
         }
     }
 
@@ -236,6 +260,14 @@ fun KafinetNavHost(
                         onSmartGuideClick = { navController.navigate(AppRoutes.SMART_GUIDE) },
                         onNotificationsClick = { navController.navigate(AppRoutes.NOTIFICATIONS) },
                         onAccountClick = { navigateBottomTab(BottomNavTab.ACCOUNT) },
+                        onVaultClick = { openRouteGuarded(AppRoutes.DOCUMENT_VAULT) },
+                        onWalletClick = { openRouteGuarded(AppRoutes.WALLET) },
+                        onRemindersClick = { openRouteGuarded(AppRoutes.REMINDERS) },
+                        onPackagesClick = { navController.navigate(AppRoutes.PACKAGES) },
+                        onPdfBuilderClick = { navController.navigate(AppRoutes.PDF_BUILDER) },
+                        onFamilyClick = { openRouteGuarded(AppRoutes.FAMILY_PROFILES) },
+                        onSavedRecordsClick = { openRouteGuarded(AppRoutes.SAVED_RECORDS) },
+                        onStatsClick = { openRouteGuarded(AppRoutes.RECEIPTS_STATS) },
                     )
                 }
 
@@ -267,17 +299,40 @@ fun KafinetNavHost(
                     val service = catalog.getServiceById(serviceId)
                     if (service != null) {
                         val category = catalog.getCategoryById(service.categoryId)
+                        val prefill = remember(serviceId) { mainViewModel.consumeReorderPrefill(serviceId) }
+                        val initialPromo = remember(serviceId) {
+                            val p = pendingPackagePromo
+                            if (p != null && p.first == serviceId) {
+                                pendingPackagePromo = null
+                                p.second
+                            } else null
+                        }
                         ServiceDetailScreen(
                             service = service,
                             category = category,
                             isLoggedIn = session.isLoggedIn,
+                            vaultDocuments = vaultDocuments,
+                            familyMembers = familyMembers,
+                            easyModeEnabled = session.easyModeEnabled,
+                            initialPromoCode = initialPromo,
+                            walletBalanceToman = user?.walletBalanceToman ?: 0L,
+                            prefillFieldsJson = prefill,
                             onBack = { navController.popBackStack() },
-                            onSubmitOrder = { fieldValues, notes, uri ->
+                            onSubmitOrder = { fieldValues, notes, uri, promoCode, discountToman, paymentMode, voicePath, voiceSec, isExpress, expressFeeToman, deliverySlotFa, forFamilyMemberName ->
                                 mainViewModel.createOrder(
                                     service = service,
                                     fieldValues = fieldValues,
                                     notes = notes,
                                     attachmentUri = uri,
+                                    promoCode = promoCode,
+                                    discountToman = discountToman,
+                                    paymentMode = paymentMode,
+                                    voiceNotePath = voicePath,
+                                    voiceDurationSec = voiceSec,
+                                    isExpress = isExpress,
+                                    expressFeeToman = expressFeeToman,
+                                    deliverySlotFa = deliverySlotFa,
+                                    forFamilyMemberName = forFamilyMemberName,
                                     onCreated = { orderId ->
                                         navController.navigate(AppRoutes.orderDetail(orderId)) {
                                             popUpTo(AppRoutes.HOME)
@@ -299,6 +354,10 @@ fun KafinetNavHost(
                         orders = orders,
                         catalog = catalog,
                         onOrderClick = { id -> navController.navigate(AppRoutes.orderDetail(id)) },
+                        onReorderClick = { ord ->
+                            mainViewModel.setReorderPrefill(ord.serviceId, ord.submittedFieldsJson)
+                            openServiceGuarded(ord.serviceId)
+                        },
                         onExploreServices = { navigateBottomTab(BottomNavTab.SERVICES) },
                         onLoginClick = { navController.navigate(AppRoutes.AUTH) },
                     )
@@ -316,8 +375,19 @@ fun KafinetNavHost(
                     OrderDetailScreen(
                         order = order,
                         messages = messages,
+                        userFullName = user?.fullName.orEmpty(),
+                        vaultDocuments = vaultDocuments,
                         onBack = { navController.popBackStack() },
                         onSendMessage = { text -> mainViewModel.sendOrderMessage(orderId, text) },
+                        onSendVoiceMessage = { path, sec -> mainViewModel.sendOrderVoiceMessage(orderId, path, sec) },
+                        onResolveMissingDoc = mainViewModel::resolveMissingDoc,
+                        onSettleRemaining = mainViewModel::settleRemainingOrderPayment,
+                        onSubmitRating = mainViewModel::submitOrderRating,
+                        onReorderClick = { ord ->
+                            mainViewModel.setReorderPrefill(ord.serviceId, ord.submittedFieldsJson)
+                            openServiceGuarded(ord.serviceId)
+                        },
+                        onNotify = mainViewModel::showToast,
                         onCancelOrder = { id, code -> mainViewModel.cancelOrder(id, code) },
                     )
                 }
@@ -349,13 +419,29 @@ fun KafinetNavHost(
                         guestGender = session.guestGender,
                         themeMode = session.themeMode,
                         notificationsEnabled = session.notificationsEnabled,
+                        vaultLockEnabled = session.vaultLockEnabled,
+                        easyModeEnabled = session.easyModeEnabled,
                         ordersCount = orders.size,
+                        vaultCount = vaultDocuments.size,
+                        activeRemindersCount = reminders.count { !it.isDone },
+                        familyCount = familyMembers.size,
+                        savedRecordsCount = savedRecords.size,
                         onThemeModeChange = mainViewModel::setThemeMode,
                         onNotificationsEnabledChange = mainViewModel::setNotificationsEnabled,
+                        onVaultLockChange = mainViewModel::setVaultLockEnabled,
+                        onEasyModeChange = mainViewModel::setEasyModeEnabled,
                         onGuestGenderChange = mainViewModel::setGuestGender,
                         onUpdateProfile = mainViewModel::updateProfile,
                         onOpenOrders = { navigateBottomTab(BottomNavTab.ORDERS) },
                         onOpenSmartGuide = { navController.navigate(AppRoutes.SMART_GUIDE) },
+                        onOpenVault = { openRouteGuarded(AppRoutes.DOCUMENT_VAULT) },
+                        onOpenWallet = { openRouteGuarded(AppRoutes.WALLET) },
+                        onOpenReminders = { openRouteGuarded(AppRoutes.REMINDERS) },
+                        onOpenFamily = { openRouteGuarded(AppRoutes.FAMILY_PROFILES) },
+                        onOpenPackages = { navController.navigate(AppRoutes.PACKAGES) },
+                        onOpenSavedRecords = { openRouteGuarded(AppRoutes.SAVED_RECORDS) },
+                        onOpenPdfBuilder = { navController.navigate(AppRoutes.PDF_BUILDER) },
+                        onOpenReceiptsStats = { openRouteGuarded(AppRoutes.RECEIPTS_STATS) },
                         onLoginClick = { navController.navigate(AppRoutes.AUTH) },
                         onLogoutClick = {
                             mainViewModel.logout {
@@ -364,6 +450,101 @@ fun KafinetNavHost(
                                 }
                             }
                         },
+                    )
+                }
+
+                composable(AppRoutes.DOCUMENT_VAULT) {
+                    SecurityLockGate(
+                        enabled = session.vaultLockEnabled,
+                        titleFa = "ورود امن به کیف مدارک",
+                        subtitleFa = "مدارک شناسایی شما فقط روی این گوشی نگهداری می‌شوند و با اثر انگشت یا رمز گوشی محافظت می‌شوند.",
+                        onBack = { navController.popBackStack() },
+                    ) {
+                        DocumentVaultScreen(
+                            documents = vaultDocuments,
+                            vaultLockEnabled = session.vaultLockEnabled,
+                            onToggleVaultLock = mainViewModel::setVaultLockEnabled,
+                            onSaveDocument = { docType, titleFa, uri ->
+                                mainViewModel.saveVaultDocument(docType, titleFa, uri)
+                            },
+                            onDeleteDocument = mainViewModel::deleteVaultDocument,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(AppRoutes.WALLET) {
+                    SecurityLockGate(
+                        enabled = session.vaultLockEnabled,
+                        titleFa = "ورود امن به کیف پول",
+                        subtitleFa = "برای مشاهده موجودی و تراکنش‌ها، هویت خود را تأیید کنید.",
+                        onBack = { navController.popBackStack() },
+                    ) {
+                        WalletScreen(
+                            user = user,
+                            transactions = walletTransactions,
+                            onTopUp = mainViewModel::topUpWallet,
+                            onApplyReferralCode = mainViewModel::applyReferralCode,
+                            onCopyNotice = mainViewModel::showToast,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(AppRoutes.REMINDERS) {
+                    RemindersScreen(
+                        reminders = reminders,
+                        onAddReminder = mainViewModel::addReminder,
+                        onToggleDone = mainViewModel::toggleReminderDone,
+                        onDeleteReminder = mainViewModel::deleteReminder,
+                        onNotify = mainViewModel::showToast,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(AppRoutes.FAMILY_PROFILES) {
+                    FamilyProfilesScreen(
+                        members = familyMembers,
+                        onSaveMember = mainViewModel::saveFamilyMember,
+                        onDeleteMember = mainViewModel::deleteFamilyMember,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(AppRoutes.PACKAGES) {
+                    PackagesScreen(
+                        onSelectPackageService = { serviceId, promoCode ->
+                            pendingPackagePromo = serviceId to promoCode
+                            openServiceGuarded(serviceId)
+                        },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(AppRoutes.SAVED_RECORDS) {
+                    SavedRecordsScreen(
+                        records = savedRecords,
+                        onSaveRecord = mainViewModel::saveArchiveRecord,
+                        onDeleteRecord = mainViewModel::deleteArchiveRecord,
+                        onCopyNotice = mainViewModel::showToast,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(AppRoutes.PDF_BUILDER) {
+                    PdfBuilderScreen(
+                        onNotify = mainViewModel::showToast,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(AppRoutes.RECEIPTS_STATS) {
+                    ReceiptsStatsScreen(
+                        orders = orders,
+                        userFullName = user?.fullName.orEmpty(),
+                        onOrderClick = { id -> navController.navigate(AppRoutes.orderDetail(id)) },
+                        onNotify = mainViewModel::showToast,
+                        onBack = { navController.popBackStack() },
                     )
                 }
             }

@@ -137,14 +137,25 @@ private val AppShapes = Shapes(
 @Composable
 fun KafinetArsamTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    easyMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val extraColors = if (darkTheme) DarkExtraColors else LightExtraColors
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val effectiveDensity = if (easyMode) {
+        androidx.compose.ui.unit.Density(
+            density = baseDensity.density,
+            fontScale = (baseDensity.fontScale * 1.16f).coerceAtMost(1.45f),
+        )
+    } else {
+        baseDensity
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl,
         LocalArsamColors provides extraColors,
+        androidx.compose.ui.platform.LocalDensity provides effectiveDensity,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

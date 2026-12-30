@@ -32,7 +32,10 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            KafinetArsamTheme(darkTheme = isDarkTheme) {
+            KafinetArsamTheme(
+                darkTheme = isDarkTheme,
+                easyMode = session.easyModeEnabled,
+            ) {
                 KafinetNavHost(
                     mainViewModel = mainViewModel,
                     isDarkTheme = isDarkTheme,

@@ -1,0 +1,6 @@
+{
+  "name": "کافی نت آرسام",
+  "description": "اپلیکیشن حرفه‌ای خدمات غیرحضوری کافی نت آرسام با احراز هویت پیامکی RayganSMS، پیگیری سفارش‌ها، راهنمای هوشمند و پشتیبانی کامل حالت روشن و تاریک",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

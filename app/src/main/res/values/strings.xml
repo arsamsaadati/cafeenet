@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">کافی نت آرسام</string>
+    <string name="app_tagline">سامانه هوشمند خدمات غیرحضوری</string>
+    <string name="independent_notice">دفتر خدمات اینترنتی مستقل آرسام — غیردولتی</string>
+    <string name="support_phone">02188001234</string>
+    <string name="support_website">https://cafebazaar.ir/app/com.hazhircompany.kafineteiran</string>
+    <string name="cd_notifications">اعلان‌ها</string>
+    <string name="cd_profile">حساب کاربری</string>
+    <string name="cd_voice_search">جستجوی صوتی</string>
+    <string name="cd_search">جستجو</string>
+    <string name="cd_back">بازگشت</string>
+    <string name="cd_quick_order">ثبت سریع سفارش</string>
+    <string name="cd_hero_banner">تصویر خوش‌آمدگویی کافی نت آرسام</string>
+    <string name="cd_promo_banner">پیشنهاد ویژه استعلام خلافی خودرو</string>
+    <string name="cd_smart_robot">ربات راهنمای هوشمند</string>
+    <string name="cd_attach_file">افزودن مدرک یا تصویر</string>
+    <string name="cd_send_message">ارسال پیام</string>
+    <string name="nav_home">خانه</string>
+    <string name="nav_services">خدمات</string>
+    <string name="nav_orders">سفارش‌ها</string>
+    <string name="nav_account">حساب من</string>
+</resources>
